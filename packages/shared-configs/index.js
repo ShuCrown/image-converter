@@ -23,7 +23,7 @@ function getLocalIP() {
 // 其他共享配置
 const config = {
   https: {
-    port: 4100,
+    port: 4000,
     host: getLocalIP(),
   },
 };
