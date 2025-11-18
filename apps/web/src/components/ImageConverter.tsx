@@ -79,13 +79,13 @@ export default function ImageConverter() {
   const [errors, setErrors] = useState<string[]>([]);
   const totalCompressedData = useMemo(() => {
     const completeTasks = Object.values(tasks).filter(
-      (item) => item.downloadUrl
+      (item) => item.convertedSize
     );
     const originalSize = completeTasks.reduce((prev, cur) => {
       return prev + cur.originalSize;
     }, 0);
     const convertedSize = completeTasks.reduce((prev, cur) => {
-      return prev + cur.convertedSize;
+      return prev + (cur.convertedSize || 0);
     }, 0);
     return {
       originalSize: formatFileSize(originalSize),
@@ -360,7 +360,7 @@ export default function ImageConverter() {
                                 {task.compressionRatio}%
                               </div>
                               <div className="text-xs">
-                                {formatFileSize(task.convertedSize)}
+                                {formatFileSize(task.convertedSize || 0)}
                               </div>
                             </div>
 
