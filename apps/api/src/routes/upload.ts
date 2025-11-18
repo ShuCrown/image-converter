@@ -40,6 +40,29 @@ export const uploadRoutes = new Elysia({ prefix: "/api" })
           error: `上传文件 ${file.name} 超过 10MB上限`,
         };
       }
+      if (file.type.includes("webp")) {
+        const outputPath = path.join(
+          getOutputFolder(key),
+          `${path.parse(file.name).name}.webp`
+        );
+        try {
+          const existing = await stat(outputPath);
+          if (existing) {
+            return {
+              success: false,
+              error: `目录中已存在${file.name},请勿重复上传`,
+            };
+          }
+        } catch (error) {
+          if (error?.code !== "ENOENT") {
+            set.status = 500;
+            return {
+              success: false,
+              error: `检查文件存在时出错`,
+            };
+          }
+        }
+      }
       taskProgress.set(taskId, {
         originalSize: file.size,
         status: "processing",
@@ -167,12 +190,18 @@ export const uploadRoutes = new Elysia({ prefix: "/api" })
     }
   });
 
+const getOutputFolder = (key: string) => {
+  return `./output/${key}/`;
+};
 // 处理图片转换
 const processImage = async (taskId: string, file: File, key: string) => {
-  const outputDir = `./output/${key}/`;
+  const outputDir = getOutputFolder(key);
 
   const inputPath = `./temp/${randomUUID()}_${file.name}`;
-  const outputPath = path.join(outputDir, `${path.parse(file.name).name}.webp`);
+  const outputPath = path.join(
+    getOutputFolder(key),
+    `${path.parse(file.name).name}.webp`
+  );
   await ensureDir(outputDir);
   try {
     // 保存上传的文件
@@ -216,7 +245,6 @@ const processImage = async (taskId: string, file: File, key: string) => {
         }
 
         ffmpegArgs.push(outputPath);
-
         // Step 4: 执行转换
         const ffmpeg = spawn("ffmpeg", ffmpegArgs);
 

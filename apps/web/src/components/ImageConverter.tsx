@@ -119,12 +119,44 @@ export default function ImageConverter() {
 
   // 验证文件
   const validateAndSetFiles = (newFiles: File[]) => {
-    const validFiles = newFiles.filter((file) =>
-      file.type.startsWith("image/")
+    if (newFiles.length === 0) {
+      toast.error("请选择至少一个图片文件");
+      return;
+    }
+    const uploadFileNames = Object.values(tasks).map(
+      (item) => item.fileName.split(".")[0]
     );
+    const validFiles = newFiles
+      .filter((file) => file.type.startsWith("image/"))
+      .reduce((acc, file) => {
+        //避免单次上传重名文件,同名格式不同也会过滤
+        const fileName = file.name.split(".")[0];
+        if (!acc.some((f) => f.name.split(".")[0] === fileName)) {
+          acc.push(file);
+        } else {
+          toast.error(`${file.name} 同名文件已存在`);
+        }
+        return acc;
+      }, [] as File[])
+      //避免上传重名文件,同名格式不同也会过滤
+      .filter((file) => {
+        const fileName = file.name.split(".")[0];
+        const existing = uploadFileNames.includes(fileName);
+        if (existing) {
+          toast.error(`${file.name} 文件已存在`);
+        }
+        return !existing;
+      })
+      .filter((file) => {
+        const isValid = file.size <= 1024 * 1024 * 10; // 10MB
+        if (!isValid) {
+          toast.error(`${file.name} 文件大小超过10MB`);
+        }
+        return isValid;
+      });
 
-    if (validFiles.length !== newFiles.length) {
-      toast("已过滤非图片文件");
+    if (validFiles.length === 0) {
+      return;
     }
     convertImages(validFiles);
   };
@@ -182,10 +214,6 @@ export default function ImageConverter() {
 
   // 批量转换
   const convertImages = async (files: File[]) => {
-    if (files.length === 0) {
-      toast.error("请选择至少一个图片文件");
-      return;
-    }
     const toastId = toast.loading("转换中...");
     for (const file of files) {
       const formData = new FormData();
