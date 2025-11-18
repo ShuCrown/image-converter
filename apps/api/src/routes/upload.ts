@@ -1,5 +1,5 @@
 import { Elysia, sse, t } from "elysia";
-import { formatFileSize, isImageFile } from "shared-utils";
+import { isImageFile, calculateCompressionRatio } from "shared-utils";
 import { randomUUID } from "crypto";
 import path, { join } from "path";
 import { unlink, stat } from "fs/promises";
@@ -227,17 +227,14 @@ const processImage = async (taskId: string, file: File, key: string) => {
             const convertedStats = await stat(outputPath);
             const convertedSize = convertedStats.size;
             // 计算压缩比例
-            const ratio = +(
-              (convertedSize / progressData.originalSize - 1) *
-              100
-            )
-              .toFixed(2)
-              .replace(/\.?0+$/, "");
-
+            const ratio = calculateCompressionRatio(
+              convertedSize,
+              progressData.originalSize
+            );
             taskProgress.set(taskId, {
               status: "completed",
               originalSize: progressData.originalSize,
-              convertedSize: formatFileSize(convertedSize),
+              convertedSize: convertedSize,
               downloadUrl: `/api/download/${key}/${path.basename(outputPath)}`,
               compressionRatio: ratio,
             });

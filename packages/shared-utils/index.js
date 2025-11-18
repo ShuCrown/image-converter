@@ -4,7 +4,7 @@
 export function isImageFile(file) {
   const allowedTypes = [
     "image/jpeg",
-    "image/jpg", 
+    "image/jpg",
     "image/png",
     "image/webp",
     "image/gif",
@@ -36,7 +36,7 @@ export function getFileExtension(filename) {
  */
 export function isValidFileType(filename, allowedExtensions) {
   const extension = getFileExtension(filename).toLowerCase();
-  return allowedExtensions.map(ext => ext.toLowerCase()).includes(extension);
+  return allowedExtensions.map((ext) => ext.toLowerCase()).includes(extension);
 }
 
 /**
@@ -47,4 +47,11 @@ export function generateUniqueFilename(originalName) {
   const random = Math.random().toString(36).substring(2, 8);
   const extension = getFileExtension(originalName);
   return `${timestamp}-${random}.${extension}`;
+}
+
+// 计算压缩比例
+export function calculateCompressionRatio(convertedSize, originalSize) {
+  return +((convertedSize / originalSize - 1) * 100)
+    .toFixed(2)
+    .replace(/\.?0+$/, "");
 }

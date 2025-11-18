@@ -1,4 +1,4 @@
-import React, { useState, type DragEvent } from "react";
+import React, { useState, type DragEvent, useMemo } from "react";
 import {
   Card,
   Flex,
@@ -9,6 +9,7 @@ import {
   Inset,
   Button,
   ScrollArea,
+  HoverCard,
 } from "@radix-ui/themes";
 import {
   Bug,
@@ -17,9 +18,10 @@ import {
   FolderDown,
   Trash2,
   TriangleAlert,
+  Info,
 } from "lucide-react";
 import { toast, Toaster } from "react-hot-toast";
-import { formatFileSize } from "shared-utils";
+import { formatFileSize, calculateCompressionRatio } from "shared-utils";
 
 //生成随机数
 const key = Math.random().toString(36).substring(4);
@@ -75,6 +77,23 @@ export default function ImageConverter() {
   const [isDragging, setIsDragging] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
+  const totalCompressedData = useMemo(() => {
+    const completeTasks = Object.values(tasks).filter(
+      (item) => item.downloadUrl
+    );
+    const originalSize = completeTasks.reduce((prev, cur) => {
+      return prev + cur.originalSize;
+    }, 0);
+    const convertedSize = completeTasks.reduce((prev, cur) => {
+      return prev + cur.convertedSize;
+    }, 0);
+    return {
+      originalSize: formatFileSize(originalSize),
+      convertedSize: formatFileSize(convertedSize),
+      compressionSize: formatFileSize(originalSize - convertedSize),
+      compressionRatio: -calculateCompressionRatio(convertedSize, originalSize),
+    };
+  }, [tasks]);
   // 处理文件选择
   const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFiles = Array.from(event.target.files || []);
@@ -167,6 +186,7 @@ export default function ImageConverter() {
       toast.error("请选择至少一个图片文件");
       return;
     }
+    const toastId = toast.loading("转换中...");
     for (const file of files) {
       const formData = new FormData();
       formData.append("file", file);
@@ -221,6 +241,8 @@ export default function ImageConverter() {
         const errMsg =
           error instanceof Error ? error.message : "转换失败，请重试";
         setErrors((prev) => [...prev, errMsg]);
+      } finally {
+        toast.remove(toastId);
       }
     }
   };
@@ -310,7 +332,7 @@ export default function ImageConverter() {
                                 {task.compressionRatio}%
                               </div>
                               <div className="text-xs">
-                                {task.convertedSize}
+                                {formatFileSize(task.convertedSize)}
                               </div>
                             </div>
 
@@ -356,15 +378,50 @@ export default function ImageConverter() {
               );
             })}
           </ScrollArea>
-          {Object.keys(tasks).length > 1 && (
+          {Object.values(tasks).filter((item) => item.downloadUrl).length >
+            0 && (
             <Inset clip="padding-box" side="bottom">
               <Flex
-                gap="2"
-                justify="center"
+                justify="between"
                 align="center"
                 py="2"
+                pl="4"
+                pr="6"
                 className="bg-gray-200"
               >
+                <div className="font-bold text-sm flex items-center gap-2">
+                  压缩比例:
+                  <span className="text-lg">
+                    {totalCompressedData?.compressionRatio}%
+                  </span>
+                  <HoverCard.Root>
+                    <HoverCard.Trigger>
+                      <Info className="size-4" />
+                    </HoverCard.Trigger>
+                    <HoverCard.Content maxWidth="300px">
+                      <div className="font-bold text-sm">
+                        原文件体积:
+                        <span className="text-lg ml-1">
+                          {totalCompressedData?.originalSize}
+                        </span>
+                      </div>
+                      <div className="font-bold text-sm">
+                        压缩后文件体积:
+                        <span className="text-lg ml-1">
+                          {totalCompressedData?.convertedSize}
+                        </span>
+                      </div>
+                      <Separator my="2" size="4" />
+                      <div className="font-bold text-sm">
+                        累计减少:
+                        <span className="text-lg ml-1">
+                          {totalCompressedData?.compressionSize}
+                        </span>
+                      </div>
+                    </HoverCard.Content>
+                  </HoverCard.Root>
+                </div>
+
                 <Button onClick={handleDownloadZip} loading={loading}>
                   <FolderDown />
                   下载全部
