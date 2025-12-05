@@ -73,6 +73,21 @@ const handlePreDownload = async (downloadUrl: string) => {
     handleDownload(url, fileName);
   }
 };
+const colors = {
+  jpeg: "Mint",
+  jpg: "Mint",
+  png: "blue",
+  webp: "indigo",
+  gif: "Cyan",
+};
+
+const getImageTypeAndColor = (downloadUrl: string) => {
+  const ext = downloadUrl?.split(".")[1] || "";
+  return {
+    color: colors[ext as keyof typeof colors],
+    ext: ext,
+  };
+};
 export default function ImageConverter() {
   const [tasks, setTasks] = useState<Record<string, CompressionTask>>({});
   const [isDragging, setIsDragging] = useState(false);
@@ -352,6 +367,7 @@ export default function ImageConverter() {
             style={{ maxHeight: 500, paddingRight: 12 }}
           >
             {Object.values(tasks).map((task) => {
+              const { ext, color } = getImageTypeAndColor(task.downloadUrl);
               return (
                 <Flex className="w-full" key={task.taskId} gap="2">
                   <Avatar src={task.previewUrl} fallback={""} />
@@ -378,21 +394,19 @@ export default function ImageConverter() {
                             </div>
 
                             <Button
-                              color={
-                                task.compressionRatio > 0 ? "red" : "indigo"
-                              }
+                              color={task.compressionRatio > 0 ? "red" : color}
                               variant="soft"
                               onClick={() => {
                                 handlePreDownload(task.downloadUrl);
                               }}
-                              className="cursor-pointer"
+                              className="cursor-pointer "
                             >
                               {task.compressionRatio > 0 ? (
                                 <FileUp className="size-4" />
                               ) : (
                                 <FileDown className="size-4" />
                               )}
-                              <span className="text-xs">webp</span>
+                              <span className="text-xs w-8">{ext}</span>
                             </Button>
                           </Flex>
                         ) : task.status !== "failed" ? (
