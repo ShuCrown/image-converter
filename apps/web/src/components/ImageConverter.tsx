@@ -10,6 +10,7 @@ import {
   Button,
   ScrollArea,
   HoverCard,
+  Switch,
 } from "@radix-ui/themes";
 import {
   Bug,
@@ -76,6 +77,8 @@ export default function ImageConverter() {
   const [tasks, setTasks] = useState<Record<string, CompressionTask>>({});
   const [isDragging, setIsDragging] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [retainFormatting, setRetainFormatting] = useState(false);
+
   const [errors, setErrors] = useState<string[]>([]);
   const totalCompressedData = useMemo(() => {
     const completeTasks = Object.values(tasks).filter(
@@ -158,7 +161,7 @@ export default function ImageConverter() {
     if (validFiles.length === 0) {
       return;
     }
-    convertImages(validFiles);
+    convertImages(validFiles, retainFormatting);
   };
   // create 或 更新任务的辅助函数
   const upsertTask = (taskId: string, partial: Partial<CompressionTask>) => {
@@ -213,12 +216,13 @@ export default function ImageConverter() {
   };
 
   // 批量转换
-  const convertImages = async (files: File[]) => {
+  const convertImages = async (files: File[], retainFormatting: boolean) => {
     const toastId = toast.loading("转换中...");
     for (const file of files) {
       const formData = new FormData();
       formData.append("file", file);
       formData.append("key", key);
+      formData.append("retainFormatting", String(retainFormatting));
 
       try {
         const response = await fetch("/api/compress", {
@@ -309,6 +313,15 @@ export default function ImageConverter() {
           <p className="text-sm">支持 JPG, PNG, GIF 等格式</p>
         </label>
       </div>
+      <Flex gap="2" align="center">
+        保持原有格式:
+        <Switch
+          size="1"
+          checked={retainFormatting} // 受控：绑定状态
+          onCheckedChange={setRetainFormatting}
+        />
+      </Flex>
+
       {errors.length > 0 &&
         errors.map((error) => (
           <Callout.Root

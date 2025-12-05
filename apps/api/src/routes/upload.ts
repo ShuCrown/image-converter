@@ -10,7 +10,7 @@ import { ensureDir } from "../utils";
 export interface ConversionResult {
   status: string;
   originalSize: number;
-  convertedSize?: string;
+  convertedSize?: number;
   downloadUrl?: string;
   compressionRatio?: number;
 }
@@ -21,7 +21,7 @@ export const uploadRoutes = new Elysia({ prefix: "/api" })
   .post(
     "/compress",
     async ({ body, set }) => {
-      const { file, key } = body;
+      const { file, key, retainFormatting } = body;
       const taskId = randomUUID();
 
       // 验证文件
@@ -68,7 +68,7 @@ export const uploadRoutes = new Elysia({ prefix: "/api" })
         status: "processing",
       });
       // 异步处理图片转换
-      processImage(taskId, file, key);
+      processImage(taskId, file, key, retainFormatting === "true");
       return { taskId };
     },
     {
@@ -77,6 +77,7 @@ export const uploadRoutes = new Elysia({ prefix: "/api" })
           format: "image/*",
         }),
         key: t.String(),
+        retainFormatting: t.String(),
       }),
     }
   )
@@ -193,14 +194,26 @@ export const uploadRoutes = new Elysia({ prefix: "/api" })
 const getOutputFolder = (key: string) => {
   return `./output/${key}/`;
 };
+
+const getOutputName = (fileName: string, retainFormatting: boolean) => {
+  if (retainFormatting) {
+    return fileName;
+  }
+  return `${path.parse(fileName).name}.webp`;
+};
 // 处理图片转换
-const processImage = async (taskId: string, file: File, key: string) => {
+const processImage = async (
+  taskId: string,
+  file: File,
+  key: string,
+  retainFormatting: boolean
+) => {
   const outputDir = getOutputFolder(key);
 
   const inputPath = `./temp/${randomUUID()}_${file.name}`;
   const outputPath = path.join(
     getOutputFolder(key),
-    `${path.parse(file.name).name}.webp`
+    getOutputName(file.name, retainFormatting)
   );
   await ensureDir(outputDir);
   try {
@@ -242,6 +255,9 @@ const processImage = async (taskId: string, file: File, key: string) => {
         // 如果是动图，添加循环参数（0=无限循环）
         if (isAnimated) {
           ffmpegArgs.push("-loop", "0");
+        }
+        if (retainFormatting) {
+          ffmpegArgs.push("-q:v", "100");
         }
 
         ffmpegArgs.push(outputPath);
