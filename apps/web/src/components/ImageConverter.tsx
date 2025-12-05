@@ -73,19 +73,21 @@ const handlePreDownload = async (downloadUrl: string) => {
     handleDownload(url, fileName);
   }
 };
-const colors = {
-  jpeg: "Mint",
-  jpg: "Mint",
+type ButtonColor = "mint" | "blue" | "indigo" | "cyan" | "red" | "gray";
+
+const colors: Record<string, ButtonColor> = {
+  jpeg: "mint",
+  jpg: "mint",
   png: "blue",
   webp: "indigo",
-  gif: "Cyan",
+  gif: "cyan",
 };
 
 const getImageTypeAndColor = (downloadUrl: string) => {
-  const ext = downloadUrl?.split(".")[1] || "";
+  const ext = downloadUrl?.split(".").pop()?.toLowerCase() || "";
   return {
-    color: colors[ext as keyof typeof colors],
-    ext: ext,
+    color: colors[ext] ?? ("gray" as ButtonColor),
+    ext,
   };
 };
 export default function ImageConverter() {
