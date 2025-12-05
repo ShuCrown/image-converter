@@ -257,7 +257,7 @@ const processImage = async (
           ffmpegArgs.push("-loop", "0");
         }
         if (retainFormatting) {
-          ffmpegArgs.push("-q:v", "100");
+          ffmpegArgs.push("-q:v", "10");
         }
 
         ffmpegArgs.push(outputPath);
