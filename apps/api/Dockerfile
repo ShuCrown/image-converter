@@ -28,8 +28,8 @@ RUN pnpm --filter=api deploy --prod /app
 
 # ========== 阶段 2: 最终运行时镜像 ==========
 FROM oven/bun:1-alpine
-# 安装 FFmpeg（在 Alpine 上支持 arm64 和 amd64）
-RUN apk add --no-cache ffmpeg
+# 安装 FFmpeg、AVIF 编码库和 WebP 工具（cwebp）
+RUN apk add --no-cache ffmpeg libavif libwebp-tools
 
 WORKDIR /app
 

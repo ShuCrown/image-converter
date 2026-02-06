@@ -3,25 +3,32 @@ import { isImageFile, calculateCompressionRatio } from "shared-utils";
 import { randomUUID } from "crypto";
 import path, { join } from "path";
 import { unlink, stat } from "fs/promises";
-import { spawn } from "child_process";
 import { readdirSync, statSync, readFileSync } from "fs";
 import JSZip from "jszip";
 import { ensureDir } from "../utils";
+import { isAnimatedImage } from "../utils/imageDetector";
+import { processWithSharp } from "../utils/sharpProcessor";
+import { processWithFFmpeg } from "../utils/ffmpegProcessor";
+
+export type TargetFormat = "webp" | "avif" | "original";
+
 export interface ConversionResult {
   status: string;
   originalSize: number;
   convertedSize?: number;
   downloadUrl?: string;
   compressionRatio?: number;
+  targetFormat?: TargetFormat;
 }
-//  存储任务进度
+
+// 存储任务进度
 const taskProgress = new Map<string, ConversionResult>();
 
 export const uploadRoutes = new Elysia({ prefix: "/api" })
   .post(
     "/compress",
     async ({ body, set }) => {
-      const { file, key, retainFormatting } = body;
+      const { file, key, retainFormatting, targetFormat } = body;
       const taskId = randomUUID();
 
       // 验证文件
@@ -40,35 +47,45 @@ export const uploadRoutes = new Elysia({ prefix: "/api" })
           error: `上传文件 ${file.name} 超过 10MB上限`,
         };
       }
-      if (file.type.includes("webp")) {
-        const outputPath = path.join(
-          getOutputFolder(key),
-          `${path.parse(file.name).name}.webp`
-        );
-        try {
-          const existing = await stat(outputPath);
-          if (existing) {
-            return {
-              success: false,
-              error: `目录中已存在${file.name},请勿重复上传`,
-            };
-          }
-        } catch (error) {
-          if (error?.code !== "ENOENT") {
-            set.status = 500;
-            return {
-              success: false,
-              error: `检查文件存在时出错`,
-            };
-          }
+
+      // 计算输出文件名
+      let finalTargetFormat: TargetFormat = "webp";
+      if (retainFormatting === "true") {
+        finalTargetFormat = "original";
+      } else if (targetFormat && ["webp", "avif"].includes(targetFormat)) {
+        finalTargetFormat = targetFormat as TargetFormat;
+      }
+
+      const outputName = getOutputName(file.name, finalTargetFormat);
+      const outputPath = path.join(getOutputFolder(key), outputName);
+
+      try {
+        const existing = await stat(outputPath);
+        if (existing) {
+          return {
+            success: false,
+            error: `目录中已存在${outputName},请勿重复上传`,
+          };
+        }
+      } catch (error) {
+        if (error?.code !== "ENOENT") {
+          set.status = 500;
+          return {
+            success: false,
+            error: `检查文件存在时出错`,
+          };
         }
       }
+
       taskProgress.set(taskId, {
         originalSize: file.size,
         status: "processing",
+        targetFormat: finalTargetFormat,
       });
+
       // 异步处理图片转换
-      processImage(taskId, file, key, retainFormatting === "true");
+      processImage(taskId, file, key, finalTargetFormat);
+
       return { taskId };
     },
     {
@@ -78,8 +95,9 @@ export const uploadRoutes = new Elysia({ prefix: "/api" })
         }),
         key: t.String(),
         retainFormatting: t.String(),
+        targetFormat: t.Optional(t.String()),
       }),
-    }
+    },
   )
   // SSE 进度推送接口
   .get("/progress/:taskId", async function* ({ params }) {
@@ -195,109 +213,95 @@ const getOutputFolder = (key: string) => {
   return `./output/${key}/`;
 };
 
-const getOutputName = (fileName: string, retainFormatting: boolean) => {
-  if (retainFormatting) {
-    return fileName;
+const getOutputName = (fileName: string, targetFormat: TargetFormat) => {
+  const baseName = path.parse(fileName).name;
+
+  if (targetFormat === "original") {
+    return fileName; // 保持原文件名
+  } else if (targetFormat === "avif") {
+    return `${baseName}.avif`;
+  } else {
+    // webp
+    return `${baseName}.webp`;
   }
-  return `${path.parse(fileName).name}.webp`;
 };
+
 // 处理图片转换
 const processImage = async (
   taskId: string,
   file: File,
   key: string,
-  retainFormatting: boolean
+  targetFormat: TargetFormat,
 ) => {
   const outputDir = getOutputFolder(key);
 
   const inputPath = `./temp/${randomUUID()}_${file.name}`;
   const outputPath = path.join(
-    getOutputFolder(key),
-    getOutputName(file.name, retainFormatting)
+    outputDir,
+    getOutputName(file.name, targetFormat),
   );
+
   await ensureDir(outputDir);
+
   try {
     // 保存上传的文件
     await Bun.write(inputPath, file);
+
     // 检测是否为动图
-    const ffprobe = spawn("ffprobe", [
-      "-v",
-      "error",
-      "-count_frames",
-      "-select_streams",
-      "v:0",
-      "-show_entries",
-      "stream=nb_read_frames",
-      "-of",
-      "default=noprint_wrappers=1",
-      inputPath,
-    ]);
+    const isAnimated = await isAnimatedImage(inputPath, file.type);
 
-    let frameCount = 1;
-    ffprobe.stdout.on("data", (data) => {
-      frameCount = +data.toString().trim().replace("nb_read_frames=", "");
+    console.log(
+      `[${isAnimated ? "FFmpeg" : "Sharp"}] Processing: ${file.name} → ${targetFormat}`,
+    );
+
+    updateProgress(taskId, {
+      status: "processing",
+      targetFormat,
     });
 
-    // 使用 FFmpeg 转换
-    await new Promise<void>((resolve, reject) => {
-      ffprobe.on("close", (code) => {
-        if (code !== 0) {
-          reject(new Error(`ffprobe 检测失败: ${code}`));
-          return;
-        }
+    // 路由处理
+    if (isAnimated) {
+      // 动图 → FFmpeg
+      await processWithFFmpeg(inputPath, outputPath, targetFormat, true, file.type);
+    } else {
+      // 静态图 → Sharp
+      await processWithSharp(inputPath, outputPath, targetFormat);
+    }
 
-        // Step 2: 判断是否为动图（帧数 > 1 或 codec_name=apng/gif）
-        const isAnimated = frameCount > 1;
+    // 获取转换后文件大小
+    const convertedStats = await stat(outputPath);
+    const convertedSize = convertedStats.size;
 
-        // Step 3: 构建 ffmpeg 参数
-        const ffmpegArgs = ["-i", inputPath];
+    // 计算压缩比例
+    const ratio = calculateCompressionRatio(convertedSize, file.size);
 
-        // 如果是动图，添加循环参数（0=无限循环）
-        if (isAnimated) {
-          ffmpegArgs.push("-loop", "0");
-        }
-        if (retainFormatting) {
-          ffmpegArgs.push("-q:v", "10");
-        }
-
-        ffmpegArgs.push(outputPath);
-        // Step 4: 执行转换
-        const ffmpeg = spawn("ffmpeg", ffmpegArgs);
-
-        ffmpeg.on("close", async (code) => {
-          const progressData = taskProgress.get(taskId);
-          if (code === 0 && progressData) {
-            // 获取转换后文件大小
-            const convertedStats = await stat(outputPath);
-            const convertedSize = convertedStats.size;
-            // 计算压缩比例
-            const ratio = calculateCompressionRatio(
-              convertedSize,
-              progressData.originalSize
-            );
-            taskProgress.set(taskId, {
-              status: "completed",
-              originalSize: progressData.originalSize,
-              convertedSize: convertedSize,
-              downloadUrl: `/api/download/${key}/${path.basename(outputPath)}`,
-              compressionRatio: ratio,
-            });
-
-            resolve(void 0);
-          } else {
-            reject(new Error(`退出码: ${code}`));
-          }
-        });
-      });
+    updateProgress(taskId, {
+      status: "completed",
+      convertedSize,
+      downloadUrl: `/api/download/${key}/${path.basename(outputPath)}`,
+      compressionRatio: ratio,
     });
+
+    console.log(
+      `✅ Converted: ${file.name} → ${getOutputName(file.name, targetFormat)} (${ratio}%)`,
+    );
   } catch (error) {
-    console.error(`转换失败: ${file.name}`, error);
+    console.error(`❌ Conversion failed: ${file.name}`, error);
     const progress = taskProgress.get(taskId);
     if (progress) {
       progress.status = "failed";
     }
   } finally {
     // 删除临时文件
-    await unlink(inputPath);
+    try {
+      await unlink(inputPath);
+    } catch {}
+  }
+};
+
+const updateProgress = (taskId: string, partial: Partial<ConversionResult>) => {
+  const current = taskProgress.get(taskId);
+  if (current) {
+    taskProgress.set(taskId, { ...current, ...partial });
   }
 };

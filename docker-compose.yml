@@ -3,7 +3,7 @@ services:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
-    container_name: webp-converter-api
+    container_name: webp-converter-backend
     ports:
       - "4000:4000"
     volumes:

@@ -11,6 +11,7 @@ import {
   ScrollArea,
   HoverCard,
   Switch,
+  RadioGroup,
 } from "@radix-ui/themes";
 import {
   Bug,
@@ -20,13 +21,15 @@ import {
   Trash2,
   TriangleAlert,
   Info,
+  Zap,
 } from "lucide-react";
 import { toast, Toaster } from "react-hot-toast";
 import { formatFileSize, calculateCompressionRatio } from "shared-utils";
 
-//生成随机数
+// 生成随机数
 const key = Math.random().toString(36).substring(4);
 type TaskStatus = "compressing" | "completed" | "failed";
+type TargetFormat = "webp" | "avif" | "original";
 
 type CompressionTask = {
   taskId: string; // 由服务端返回的 id
@@ -39,6 +42,7 @@ type CompressionTask = {
   compressionRatio: number; // 如 "45"
   downloadUrl: string;
   error?: string | null;
+  targetFormat?: TargetFormat;
 };
 
 const handleDownload = async (url: string, fileName: string) => {
@@ -48,6 +52,7 @@ const handleDownload = async (url: string, fileName: string) => {
   a.click();
   URL.revokeObjectURL(url);
 };
+
 const handlePreDownload = async (downloadUrl: string) => {
   let fileName = downloadUrl.split("/").pop() || "";
   let response;
@@ -73,13 +78,15 @@ const handlePreDownload = async (downloadUrl: string) => {
     handleDownload(url, fileName);
   }
 };
-type ButtonColor = "mint" | "blue" | "indigo" | "cyan" | "red" | "gray";
+
+type ButtonColor = "mint" | "blue" | "indigo" | "cyan" | "red" | "gray" | "amber" | "violet";
 
 const colors: Record<string, ButtonColor> = {
   jpeg: "mint",
   jpg: "mint",
   png: "blue",
   webp: "indigo",
+  avif: "violet",
   gif: "cyan",
 };
 
@@ -90,11 +97,13 @@ const getImageTypeAndColor = (downloadUrl: string) => {
     ext,
   };
 };
+
 export default function ImageConverter() {
   const [tasks, setTasks] = useState<Record<string, CompressionTask>>({});
   const [isDragging, setIsDragging] = useState(false);
   const [loading, setLoading] = useState(false);
   const [retainFormatting, setRetainFormatting] = useState(false);
+  const [targetFormat, setTargetFormat] = useState<TargetFormat>("webp");
 
   const [errors, setErrors] = useState<string[]>([]);
   const totalCompressedData = useMemo(() => {
@@ -114,6 +123,7 @@ export default function ImageConverter() {
       compressionRatio: -calculateCompressionRatio(convertedSize, originalSize),
     };
   }, [tasks]);
+
   // 处理文件选择
   const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFiles = Array.from(event.target.files || []);
@@ -149,7 +159,7 @@ export default function ImageConverter() {
     const validFiles = newFiles
       .filter((file) => file.type.startsWith("image/"))
       .reduce((acc, file) => {
-        //避免单次上传重名文件,同名格式不同也会过滤
+        // 避免单次上传重名文件,同名格式不同也会过滤
         const fileName = file.name.split(".")[0];
         if (!acc.some((f) => f.name.split(".")[0] === fileName)) {
           acc.push(file);
@@ -158,7 +168,7 @@ export default function ImageConverter() {
         }
         return acc;
       }, [] as File[])
-      //避免上传重名文件,同名格式不同也会过滤
+      // 避免上传重名文件,同名格式不同也会过滤
       .filter((file) => {
         const fileName = file.name.split(".")[0];
         const existing = uploadFileNames.includes(fileName);
@@ -178,8 +188,9 @@ export default function ImageConverter() {
     if (validFiles.length === 0) {
       return;
     }
-    convertImages(validFiles, retainFormatting);
+    convertImages(validFiles, retainFormatting, targetFormat);
   };
+
   // create 或 更新任务的辅助函数
   const upsertTask = (taskId: string, partial: Partial<CompressionTask>) => {
     setTasks((prev) => {
@@ -197,6 +208,7 @@ export default function ImageConverter() {
       };
     });
   };
+
   const handleDownloadZip = async () => {
     setLoading(true);
     const toastId = toast.loading("压缩包下载中...", { duration: 0 });
@@ -233,13 +245,20 @@ export default function ImageConverter() {
   };
 
   // 批量转换
-  const convertImages = async (files: File[], retainFormatting: boolean) => {
+  const convertImages = async (
+    files: File[],
+    retainFormatting: boolean,
+    targetFormat: TargetFormat
+  ) => {
     const toastId = toast.loading("转换中...");
     for (const file of files) {
       const formData = new FormData();
       formData.append("file", file);
       formData.append("key", key);
       formData.append("retainFormatting", String(retainFormatting));
+      if (!retainFormatting) {
+        formData.append("targetFormat", targetFormat);
+      }
 
       try {
         const response = await fetch("/api/compress", {
@@ -261,7 +280,9 @@ export default function ImageConverter() {
           status: "compressing",
           progress: 0,
           error: null,
+          targetFormat: retainFormatting ? "original" : targetFormat,
         });
+
         // 监听进度更新
         const eventSource = new EventSource(`/api/progress/${taskId}`);
         let percent = 0;
@@ -296,12 +317,24 @@ export default function ImageConverter() {
     }
   };
 
+  const getFormatTitle = () => {
+    if (retainFormatting) return "保持原格式";
+    switch (targetFormat) {
+      case "webp":
+        return "转 WebP (快速、兼容性好)";
+      case "avif":
+        return "转 AVIF (高压缩、现代浏览器)";
+      default:
+        return "转 WebP";
+    }
+  };
+
   return (
     <div className="max-w-[700px] mx-auto p-8">
-      <div className="text-2xl font-bold text-center">图片批量转 WebP 工具</div>
+      <div className="text-2xl font-bold text-center">📦 图片批量转换工具</div>
 
       <div
-        className={`border border-dashed border-gray-400 rounded-sm my-2 p-4 h-40 `}
+        className={`border border-dashed border-gray-400 rounded-sm my-2 p-4 h-40 transition-colors`}
         style={
           isDragging
             ? {
@@ -327,17 +360,94 @@ export default function ImageConverter() {
           className="h-full flex items-center justify-center flex-col gap-2 cursor-pointer"
         >
           <p className="text-xl font-semibold">点击选择图片或拖拽到此处</p>
-          <p className="text-sm">支持 JPG, PNG, GIF 等格式</p>
+          <p className="text-sm">支持 JPG, PNG, GIF, AVIF 等格式</p>
         </label>
       </div>
-      <Flex gap="2" align="center">
-        保持原有格式:
-        <Switch
-          size="1"
-          checked={retainFormatting} // 受控：绑定状态
-          onCheckedChange={setRetainFormatting}
-        />
-      </Flex>
+
+      {/* 格式支持信息 */}
+      <Callout.Root color="blue" size="1" className="my-3">
+        <Callout.Icon>
+          <Info className="size-4" />
+        </Callout.Icon>
+        <Callout.Text className="text-xs">
+          💡 <strong>WebP 动图提示：</strong> 仅支持转换为 WebP（推荐用 cwebp）。如需转 AVIF，建议上传 GIF 或 APNG
+        </Callout.Text>
+      </Callout.Root>
+
+      {/* 格式选择器 */}
+      <Card className="mb-4 p-4">
+        <Flex direction="column" gap="3">
+          <div className="font-semibold text-sm">转换格式</div>
+
+          {/* 保持原格式开关 */}
+          <Flex gap="2" align="center">
+            <Switch
+              size="1"
+              checked={retainFormatting}
+              onCheckedChange={setRetainFormatting}
+            />
+            <span className="text-sm">保持原有格式（仅压缩）</span>
+          </Flex>
+
+          {/* 格式选择 */}
+          {!retainFormatting && (
+            <>
+              <RadioGroup.Root value={targetFormat} onValueChange={(value) => setTargetFormat(value as TargetFormat)}>
+                <Flex gap="3" direction="column">
+                  {/* WebP 选项 */}
+                  <Flex gap="2" align="center">
+                    <RadioGroup.Item value="webp" />
+                    <label htmlFor="webp" className="flex-1 cursor-pointer">
+                      <div className="font-semibold text-sm">
+                        WebP
+                        <span className="ml-2 text-xs text-green-600 font-bold">
+                          推荐 ✅
+                        </span>
+                      </div>
+                      <p className="text-xs text-gray-600 mt-1">
+                        快速编码（50-100ms）、兼容性好（94%浏览器）、动图支持 ✨
+                      </p>
+                    </label>
+                  </Flex>
+
+                  {/* AVIF 选项 */}
+                  <Flex gap="2" align="center">
+                    <RadioGroup.Item value="avif" />
+                    <label htmlFor="avif" className="flex-1 cursor-pointer">
+                      <div className="font-semibold text-sm">
+                        AVIF
+                        <span className="ml-2 text-xs text-amber-600 font-bold">
+                          高压缩 ⭐
+                        </span>
+                      </div>
+                      <p className="text-xs text-gray-600 mt-1">
+                        压缩率高（小30%）、编码较慢（1-3秒/张）、支持现代浏览器（87%）
+                      </p>
+                    </label>
+                  </Flex>
+
+                  {/* AVIF 风险提示 */}
+                  {targetFormat === "avif" && (
+                    <Callout.Root color="amber" size="1" className="mt-2">
+                      <Callout.Icon>
+                        <Zap className="size-4" />
+                      </Callout.Icon>
+                      <Callout.Text className="text-xs">
+                        💡 AVIF 编码速度较慢（比 WebP 慢 3-5倍），大文件可能需要较长时间。如果等待过久，建议改用 WebP
+                      </Callout.Text>
+                    </Callout.Root>
+                  )}
+                </Flex>
+              </RadioGroup.Root>
+            </>
+          )}
+        </Flex>
+      </Card>
+
+      {/* 当前模式显示 */}
+      <div className="text-center text-sm text-gray-600 mb-3">
+        当前模式: <span className="font-semibold text-blue-600">{getFormatTitle()}</span>
+      </div>
 
       {errors.length > 0 &&
         errors.map((error) => (
@@ -362,6 +472,7 @@ export default function ImageConverter() {
             </div>
           </Callout.Root>
         ))}
+
       {Object.keys(tasks).length > 0 && (
         <Card className="w-full mt-2 pr-0!">
           <ScrollArea
@@ -412,7 +523,7 @@ export default function ImageConverter() {
                             </Button>
                           </Flex>
                         ) : task.status !== "failed" ? (
-                          "compressing"
+                          "转换中..."
                         ) : (
                           <Button color="red" variant="soft">
                             <Bug className="size-4" />

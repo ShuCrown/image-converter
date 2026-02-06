@@ -12,7 +12,8 @@
     "elysia": "latest",
     "jszip": "^3.10.1",
     "shared-configs": "workspace:*",
-    "shared-utils": "workspace:*"
+    "shared-utils": "workspace:*",
+    "sharp": "^0.34.5"
   },
   "devDependencies": {
     "bun-types": "latest"
