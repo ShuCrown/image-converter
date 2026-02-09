@@ -25,7 +25,6 @@ import {
 } from "lucide-react";
 import { toast, Toaster } from "react-hot-toast";
 import { formatFileSize, calculateCompressionRatio } from "shared-utils";
-import { Image } from "lucide-react";
 
 // 生成随机数
 const key = Math.random().toString(36).substring(4);

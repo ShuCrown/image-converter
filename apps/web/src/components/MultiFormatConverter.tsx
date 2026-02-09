@@ -240,36 +240,6 @@ export default function MultiFormatConverter() {
     });
   };
 
-  const handleDownloadZip = async (taskId: string) => {
-    setLoading(true);
-    const toastId = toast.loading("打包下载中...", { duration: 0 });
-    try {
-      const response = await fetch(`/api/download-multi/${taskId}`);
-
-      if (!response.ok) throw new Error("下载失败");
-
-      const filename =
-        response.headers
-          .get("Content-Disposition")
-          ?.match(/filename="(.+)"/)?.[1] || "multi-format.zip";
-
-      const blob = await response.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      a.click();
-      URL.revokeObjectURL(url);
-      toast.success("下载成功");
-    } catch (error) {
-      console.error("下载失败:", error);
-      toast.error("下载失败");
-    } finally {
-      setLoading(false);
-      toast.remove(toastId);
-    }
-  };
-
   // 下载全部任务的所有格式
   const handleDownloadAll = async () => {
     const completedTasks = Object.values(tasks).filter(
@@ -584,7 +554,6 @@ export default function MultiFormatConverter() {
           >
             {Object.values(tasks).map((task) => {
               const progress = getOverallProgress(task);
-              const isCompleted = task.overallStatus === "completed";
 
               return (
                 <Flex className="w-full" key={task.taskId} gap="2" mb="3">
@@ -607,7 +576,7 @@ export default function MultiFormatConverter() {
                     <Flex gap="2" wrap="wrap" className="mt-2">
                       {Object.entries(task.formats).map(([format, result]) => {
                         const fmt = format as TargetFormat;
-                        const { label, badge, color } = formatLabels[fmt];
+                        const { label } = formatLabels[fmt];
 
                         if (result?.status === "skipped") {
                           return (
@@ -636,7 +605,7 @@ export default function MultiFormatConverter() {
                           result?.status === "completed" &&
                           result.downloadUrl
                         ) {
-                          const { ext, color: btnColor } = getImageTypeAndColor(
+                          const { color: btnColor } = getImageTypeAndColor(
                             result.downloadUrl,
                           );
                           return (
