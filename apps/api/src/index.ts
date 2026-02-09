@@ -3,6 +3,7 @@ import { cors } from "@elysiajs/cors";
 import { staticPlugin } from "@elysiajs/static";
 import { config, certificates } from "shared-configs";
 import { uploadRoutes } from "./routes/upload";
+import { multiFormatRoutes } from "./routes/multiFormat";
 import { ensureDir } from "./utils";
 
 // 确保目录存在
@@ -35,6 +36,7 @@ const app = new Elysia({
 
   // API 路由
   .use(uploadRoutes)
+  .use(multiFormatRoutes)
 
   // 健康检查
   .get("/health", () => ({

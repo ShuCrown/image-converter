@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { toast, Toaster } from "react-hot-toast";
 import { formatFileSize, calculateCompressionRatio } from "shared-utils";
+import { Image } from "lucide-react";
 
 // 生成随机数
 const key = Math.random().toString(36).substring(4);
@@ -79,7 +80,15 @@ const handlePreDownload = async (downloadUrl: string) => {
   }
 };
 
-type ButtonColor = "mint" | "blue" | "indigo" | "cyan" | "red" | "gray" | "amber" | "violet";
+type ButtonColor =
+  | "mint"
+  | "blue"
+  | "indigo"
+  | "cyan"
+  | "red"
+  | "gray"
+  | "amber"
+  | "violet";
 
 const colors: Record<string, ButtonColor> = {
   jpeg: "mint",
@@ -108,7 +117,7 @@ export default function ImageConverter() {
   const [errors, setErrors] = useState<string[]>([]);
   const totalCompressedData = useMemo(() => {
     const completeTasks = Object.values(tasks).filter(
-      (item) => item.convertedSize
+      (item) => item.convertedSize,
     );
     const originalSize = completeTasks.reduce((prev, cur) => {
       return prev + cur.originalSize;
@@ -154,7 +163,7 @@ export default function ImageConverter() {
       return;
     }
     const uploadFileNames = Object.values(tasks).map(
-      (item) => item.fileName.split(".")[0]
+      (item) => item.fileName.split(".")[0],
     );
     const validFiles = newFiles
       .filter((file) => file.type.startsWith("image/"))
@@ -248,7 +257,7 @@ export default function ImageConverter() {
   const convertImages = async (
     files: File[],
     retainFormatting: boolean,
-    targetFormat: TargetFormat
+    targetFormat: TargetFormat,
   ) => {
     const toastId = toast.loading("转换中...");
     for (const file of files) {
@@ -330,9 +339,7 @@ export default function ImageConverter() {
   };
 
   return (
-    <div className="max-w-[700px] mx-auto p-8">
-      <div className="text-2xl font-bold text-center">📦 图片批量转换工具</div>
-
+    <div className="max-w-[700px] mx-auto p-4">
       <div
         className={`border border-dashed border-gray-400 rounded-sm my-2 p-4 h-40 transition-colors`}
         style={
@@ -364,16 +371,6 @@ export default function ImageConverter() {
         </label>
       </div>
 
-      {/* 格式支持信息 */}
-      <Callout.Root color="blue" size="1" className="my-3">
-        <Callout.Icon>
-          <Info className="size-4" />
-        </Callout.Icon>
-        <Callout.Text className="text-xs">
-          💡 <strong>WebP 动图提示：</strong> 仅支持转换为 WebP（推荐用 cwebp）。如需转 AVIF，建议上传 GIF 或 APNG
-        </Callout.Text>
-      </Callout.Root>
-
       {/* 格式选择器 */}
       <Card className="mb-4 p-4">
         <Flex direction="column" gap="3">
@@ -392,7 +389,12 @@ export default function ImageConverter() {
           {/* 格式选择 */}
           {!retainFormatting && (
             <>
-              <RadioGroup.Root value={targetFormat} onValueChange={(value) => setTargetFormat(value as TargetFormat)}>
+              <RadioGroup.Root
+                value={targetFormat}
+                onValueChange={(value) =>
+                  setTargetFormat(value as TargetFormat)
+                }
+              >
                 <Flex gap="3" direction="column">
                   {/* WebP 选项 */}
                   <Flex gap="2" align="center">
@@ -433,7 +435,9 @@ export default function ImageConverter() {
                         <Zap className="size-4" />
                       </Callout.Icon>
                       <Callout.Text className="text-xs">
-                        💡 AVIF 编码速度较慢（比 WebP 慢 3-5倍），大文件可能需要较长时间。如果等待过久，建议改用 WebP
+                        💡 AVIF 编码速度较慢（比 WebP 慢
+                        3-5倍），大文件可能需要较长时间。如果等待过久，建议改用
+                        WebP
                       </Callout.Text>
                     </Callout.Root>
                   )}
@@ -446,7 +450,8 @@ export default function ImageConverter() {
 
       {/* 当前模式显示 */}
       <div className="text-center text-sm text-gray-600 mb-3">
-        当前模式: <span className="font-semibold text-blue-600">{getFormatTitle()}</span>
+        当前模式:{" "}
+        <span className="font-semibold text-blue-600">{getFormatTitle()}</span>
       </div>
 
       {errors.length > 0 &&
