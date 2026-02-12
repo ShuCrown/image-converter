@@ -3,7 +3,7 @@ services:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
-    container_name: webp-converter-backend
+    container_name: image-converter-backend
     ports:
       - "4000:4000"
     volumes:
@@ -19,7 +19,7 @@ services:
     build:
       context: .
       dockerfile: apps/web/Dockerfile
-    container_name: webp-converter-web
+    container_name: image-converter-web
     ports:
       - "8880:80"
     depends_on:
